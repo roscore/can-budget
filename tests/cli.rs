@@ -51,3 +51,46 @@ fn timing_cli() {
         .unwrap()
         .contains("1\t63\t16\t16\t80\t0\t800000\t0"));
 }
+
+#[test]
+fn canopen_profile_cli_examples_and_validation() {
+    for (mode, file, data, total) in [
+        ("cc", "examples/canopen-cc.csv", "1000000", "295400"),
+        ("fd", "examples/canopen-fd.csv", "5000000", "186896"),
+    ] {
+        let x = run(&["canopen", mode, file, "1000000", data, "800000", "worst"]);
+        assert!(x.status.success());
+        let s = String::from_utf8(x.stdout).unwrap();
+        assert!(s.contains(&format!("total_load_ppm={total}")));
+        assert!(s.contains("mapping=caller-supplied-unverified"));
+        assert!(s.contains("profile_401_ppm=") && s.contains("profile_402_ppm="));
+    }
+    assert_eq!(
+        run(&[
+            "canopen",
+            "cc",
+            "examples/canopen-fd.csv",
+            "1000000",
+            "1000000",
+            "800000",
+            "worst"
+        ])
+        .status
+        .code(),
+        Some(2)
+    );
+    assert_eq!(
+        run(&[
+            "canopen",
+            "fd",
+            "examples/canopen-cc.csv",
+            "1000000",
+            "5000000",
+            "800000",
+            "worst"
+        ])
+        .status
+        .code(),
+        Some(2)
+    );
+}

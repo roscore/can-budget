@@ -1,0 +1,7 @@
+name,profile,service,id_bits,mapping_bits,count,interval_us
+io-sample,401,tpdo,11,8+32+32+8,4,10000
+drive-feedback,402,tpdo,11,16+32+32+32,2,2000
+drive-command,402,rpdo,11,16+32+32,2,2000
+drive-heartbeat,402,heartbeat,11,8,2,100000
+io-heartbeat,401,heartbeat,11,8,4,100000
+sync,common,sync,11,8,1,2000

@@ -3,6 +3,8 @@
 //! schedulability proof.
 use std::{error::Error, fmt};
 
+pub mod canopen;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Format {
     Classic11,

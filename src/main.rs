@@ -59,6 +59,7 @@ fn usage() {
     println!(
         "can-budget frame FORMAT BYTES NOMINAL_BPS DATA_BPS worst|none exact|pad\n\
 can-budget plan CSV NOMINAL_BPS DATA_BPS TARGET_PPM worst|none exact|pad\n\
+can-budget canopen cc|fd CSV NOMINAL_BPS DATA_BPS TARGET_PPM worst|none\n\
 can-budget timing nominal|data CLOCK_HZ BITRATE SAMPLE_PPM MAX_ERROR_PPM LIMIT\n\
 Formats: classic11 classic29 fd11 fd29. All calculations are offline."
     );
@@ -111,6 +112,55 @@ fn run() -> Result<(), Box<dyn Error>> {
                     c.fastest_hz, c.group_occupied_ns, c.group_fits_period, c.max_group_rate_hz
                 );
             }
+        }
+        Some("canopen") if args.len() == 7 => {
+            let network = match args[1].as_str() {
+                "cc" => canopen::Network::Cc,
+                "fd" => canopen::Network::Fd,
+                _ => return Err(invalid("network must be cc or fd").into()),
+            };
+            let messages = canopen::parse_csv(&fs::read_to_string(&args[2])?)?;
+            let p = canopen::plan(
+                network,
+                &messages,
+                BitRates {
+                    nominal: args[3].parse()?,
+                    data: args[4].parse()?,
+                },
+                stuffing(&args[6])?,
+                args[5].parse()?,
+            )?;
+            println!(
+                "name\tprofile\tservice\tmapped_bits\tpadding_bits\twire_bytes\tframe_ns\tload_ppm"
+            );
+            for (m, r) in messages.iter().zip(&p.rows) {
+                println!(
+                    "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                    m.name,
+                    m.profile.label(),
+                    m.service.label(),
+                    r.mapped_bits,
+                    r.padding_bits,
+                    r.frame.wire_payload,
+                    r.frame.duration_ns,
+                    r.load_ppm
+                );
+            }
+            println!(
+                "profile_401_ppm={} profile_402_ppm={} common_ppm={}",
+                p.profile_load_ppm[0], p.profile_load_ppm[1], p.profile_load_ppm[2]
+            );
+            println!(
+                "tpdo_ppm={} rpdo_ppm={} heartbeat_ppm={} sync_ppm={}",
+                p.service_load_ppm[0],
+                p.service_load_ppm[1],
+                p.service_load_ppm[2],
+                p.service_load_ppm[3]
+            );
+            println!(
+                "total_load_ppm={} status={:?} mapping=caller-supplied-unverified",
+                p.total_load_ppm, p.status
+            );
         }
         Some("timing") if args.len() == 7 => {
             let lim = match args[1].as_str() {

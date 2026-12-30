@@ -39,6 +39,55 @@ bits. Set data rate equal to nominal for no rate switch.
 CSV header: `name,format,payload,count,hz`. Counts and frequencies are
 positive integers; names are unquoted (no commas). Loads use ppm: 1% = 10,000 ppm.
 
+## CANopen profile budgets
+
+CiA 401 (generic I/O) and CiA 402 (drives) traffic can be budgeted on
+CANopen CC (CiA 301) or CANopen FD (CiA 1301):
+
+```sh
+cargo run --locked --offline -- canopen cc examples/canopen-cc.csv 1000000 1000000 800000 worst
+cargo run --locked --offline -- canopen fd examples/canopen-fd.csv 1000000 5000000 800000 worst
+```
+
+```text
+  caller mapping widths + PDO/service interval
+                    |
+                    v
+      +-----------------------------+
+      | profile-aware frame budget  |
+      | 401 I/O | 402 drive | common|
+      +-----------------------------+
+       TPDO/RPDO/heartbeat/SYNC load
+```
+
+CSV header: `name,profile,service,id_bits,mapping_bits,count,interval_us`.
+Profiles `401`, `402`, `common`; services `tpdo`, `rpdo`, `heartbeat`, `sync`.
+For a PDO, define field widths explicitly (e.g. `16+32`), an 11- or 29-bit
+identifier width, the number of **transmitted frames** per release (not
+subscribers), and a positive period in microseconds. FD mapping uses whole
+bytes and rounds the wire DLC up; padding is reported. CC supports bit-width
+packing and up to 8 bytes. Heartbeat uses width `8`; one shared SYNC row
+uses width `0` or `8` (CC), or `8` (FD).
+
+The two synthetic examples estimate 29.5400% (CC) and 18.6896% (FD). They
+have different caller-selected mappings and rates, not a measured comparison.
+
+This is traffic planning only: no default PDO map is inferred or device
+profile validated. No object dictionary, EDS/DCF import, COB-ID reservation,
+configuration, state machine, live transport, arbitration, event-driven burst
+bound or conformance testing. Include all actual periodic frames explicitly;
+SDO/USDO, NMT, EMCY and sporadic traffic are not automatically counted.
+Use verified device mappings before engineering sign-off.
+
+Profile/communication references: [CiA 401](https://www.can-cia.org/can-knowledge/cia-401-series-i/o-device-profile),
+[CiA 402](https://www.can-cia.org/can-knowledge/cia-402-series-canopen-device-profile-for-drives-and-motion-control),
+[CANopen CC/FD](https://www.can-cia.org/can-knowledge/canopen),
+[CC PDO](https://www.can-cia.org/can-knowledge/pdo-protocol/),
+[FD PDO](https://www.can-cia.org/can-knowledge/pdo-protocol-1),
+[CC SYNC](https://www.can-cia.org/can-knowledge/special-function-protocols),
+[FD SYNC](https://www.can-cia.org/can-knowledge/sync-protocol),
+[heartbeat](https://www.can-cia.org/can-knowledge/error-control-protocols).
+
 ## Model
 
 One successful data frame plus 3-bit intermission. Classic CAN counts
