@@ -1,0 +1,4 @@
+name,format,payload,count,hz
+command,fd11,16,6,500
+feedback,fd11,20,6,500
+heartbeat,classic11,8,3,10

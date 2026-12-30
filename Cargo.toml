@@ -1,0 +1,19 @@
+[package]
+name = "can-budget"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+license = "MIT"
+description = "Offline CAN and CAN FD frame timing and bus-load planning"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "can-budget"
+path = "src/main.rs"
+
+[[bench]]
+name = "plan"
+harness = false
