@@ -70,7 +70,10 @@ fn fd_example_independent_totals_and_padding() {
 #[test]
 fn mapping_boundaries_and_bit_granularity() {
     let cc = row(Service::Tpdo, Profile::Cia401, &[1, 7, 9], 1, 1000);
-    let r = p(Network::Cc, &[cc.clone()]).unwrap().rows.remove(0);
+    let r = p(Network::Cc, std::slice::from_ref(&cc))
+        .unwrap()
+        .rows
+        .remove(0);
     assert_eq!(
         (r.mapped_bits, r.padding_bits, r.frame.wire_payload),
         (17, 7, 3)
@@ -119,8 +122,8 @@ fn service_semantics_and_single_sync() {
         assert!(p(Network::Cc, &[invalid]).is_err());
     }
     let a = row(Service::Sync, Profile::Common, &[0], 1, 1000);
-    assert!(p(Network::Fd, &[a.clone()]).is_err());
-    assert!(p(Network::Cc, &[a.clone()]).is_ok());
+    assert!(p(Network::Fd, std::slice::from_ref(&a)).is_err());
+    assert!(p(Network::Cc, std::slice::from_ref(&a)).is_ok());
     let mut b = a.clone();
     b.name = "sync2".into();
     assert!(p(Network::Cc, &[a, b]).is_err());

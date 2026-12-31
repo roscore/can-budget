@@ -332,6 +332,7 @@ pub struct Timing {
     pub prescaler: u16,
     pub tseg1: u16,
     pub tseg2: u16,
+    /// Aggregate upper bound; allocating TSEG1 to propagation may reduce it.
     pub max_sjw: u16,
     pub time_quanta: u16,
     pub bitrate_error_ppm: u64,
@@ -398,7 +399,7 @@ pub fn bit_timing(
                 prescaler,
                 tseg1: best,
                 tseg2,
-                max_sjw: limits.sjw_max.min(tseg2),
+                max_sjw: limits.sjw_max.min(tseg2).min(best),
                 time_quanta: tq,
                 bitrate_error_ppm: error as u64,
                 sample_point_ppm: sample,

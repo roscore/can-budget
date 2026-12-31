@@ -101,7 +101,11 @@ arithmetic. The fastest-cycle view groups rows at the highest frequency.
 Its own-group fit is a necessary condition, not a deadline or latency proof.
 
 Bit timing searches generic nominal/data limits, picks the nearest sample
-point per prescaler/TQ pair, and reports maximum possible SJW. It does not
+point per prescaler/TQ pair, and reports an SJW upper bound constrained by
+TSEG1, TSEG2, and the configured limit. The phase-segment-1 duration can be
+smaller than TSEG1 when propagation time is allocated; the actual feasible SJW
+may therefore be smaller; see [ST CAN timing reference](https://www.st.com/resource/en/reference_manual/rm0002-str71xf-microcontroller-family-stmicroelectronics.pdf#page=166).
+It does not
 program a controller; use the actual datasheet and oscillator constraints.
 
 ## Limits
