@@ -119,8 +119,8 @@ fn run() -> Result<(), Box<dyn Error>> {
                 "fd" => canopen::Network::Fd,
                 _ => return Err(invalid("network must be cc or fd").into()),
             };
-            let messages = canopen::parse_csv(&fs::read_to_string(&args[2])?)?;
-            let p = canopen::plan(
+            let messages = canopen::parse_csv_with_brs(&fs::read_to_string(&args[2])?)?;
+            let p = canopen::plan_with_brs(
                 network,
                 &messages,
                 BitRates {
@@ -134,6 +134,7 @@ fn run() -> Result<(), Box<dyn Error>> {
                 "name\tprofile\tservice\tmapped_bits\tpadding_bits\twire_bytes\tframe_ns\tload_ppm"
             );
             for (m, r) in messages.iter().zip(&p.rows) {
+                let m = &m.traffic;
                 println!(
                     "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
                     m.name,

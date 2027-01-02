@@ -1,0 +1,4 @@
+name,profile,service,id_bits,mapping_bits,count,interval_us,brs
+a,401,tpdo,29,40,1,1000,on
+b,402,rpdo,29,128,1,1000,inherit
+h,common,heartbeat,11,8,1,1000,off

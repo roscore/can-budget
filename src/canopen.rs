@@ -74,6 +74,20 @@ pub struct Traffic {
     /// Period between releases, microseconds, not rounded to integer hertz.
     pub interval_us: u64,
 }
+/// Per-frame rate selection. Inherit preserves the original plan-wide
+/// behavior; Off keeps every FD bit at the nominal rate.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Brs {
+    #[default]
+    Inherit,
+    On,
+    Off,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TrafficWithBrs {
+    pub traffic: Traffic,
+    pub brs: Brs,
+}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Row {
     pub mapped_bits: u16,
@@ -183,6 +197,38 @@ pub fn plan(
     stuffing: Stuffing,
     target_ppm: u32,
 ) -> Result<Plan, PlanError> {
+    plan_rows(
+        network,
+        traffic.iter().map(|row| (row, Brs::Inherit)),
+        rates,
+        stuffing,
+        target_ppm,
+    )
+}
+/// Builds a plan with per-row BRS selection, without changing the legacy
+/// Traffic structure or plan API. On and Off are FD-only.
+pub fn plan_with_brs(
+    network: Network,
+    traffic: &[TrafficWithBrs],
+    rates: BitRates,
+    stuffing: Stuffing,
+    target_ppm: u32,
+) -> Result<Plan, PlanError> {
+    plan_rows(
+        network,
+        traffic.iter().map(|row| (&row.traffic, row.brs)),
+        rates,
+        stuffing,
+        target_ppm,
+    )
+}
+fn plan_rows<'a>(
+    network: Network,
+    traffic: impl ExactSizeIterator<Item = (&'a Traffic, Brs)>,
+    rates: BitRates,
+    stuffing: Stuffing,
+    target_ppm: u32,
+) -> Result<Plan, PlanError> {
     rates.validate(format(network, IdWidth::Base11))?;
     if rates.nominal > 1_000_000 {
         return Err(BudgetError::InvalidRate.into());
@@ -196,7 +242,21 @@ pub fn plan(
     let mut profile_ns = [0u128; 3];
     let mut service_ns = [0u128; 4];
     let mut total_ns = 0u128;
-    for (idx, row) in traffic.iter().enumerate() {
+    for (idx, (row, brs)) in traffic.enumerate() {
+        if network == Network::Cc && brs != Brs::Inherit {
+            return Err(PlanError::InvalidRow {
+                row: idx,
+                reason: "explicit BRS mode is FD-only",
+            });
+        }
+        let row_rates = if brs == Brs::Off {
+            BitRates {
+                nominal: rates.nominal,
+                data: rates.nominal,
+            }
+        } else {
+            rates
+        };
         if row.name.trim().is_empty() || !names.insert(row.name.as_str()) {
             return Err(PlanError::InvalidRow {
                 row: idx,
@@ -219,7 +279,7 @@ pub fn plan(
             bytes,
             PayloadPolicy::PadUp,
             stuffing,
-            rates,
+            row_rates,
         )?;
         // For microsecond intervals, duration*count*1e6/interval is ns/s.
         // Round each row conservatively once; round profile totals in ppm.
@@ -266,16 +326,29 @@ pub fn plan(
 }
 
 pub const CSV_HEADER: &str = "name,profile,service,id_bits,mapping_bits,count,interval_us";
-/// Strict unquoted CSV; widths are a '+'-separated list. No configuration
-/// file is executed, no entries are inferred.
+pub const CSV_HEADER_BRS: &str = "name,profile,service,id_bits,mapping_bits,count,interval_us,brs";
+/// Strict seven-column legacy CSV. Use parse_csv_with_brs for explicit BRS;
+/// this function rejects the extended header rather than dropping BRS data.
 pub fn parse_csv(text: &str) -> Result<Vec<Traffic>, PlanError> {
+    parse_rows(text, false).map(|rows| rows.into_iter().map(|row| row.traffic).collect())
+}
+/// Strict unquoted CSV, accepting legacy seven columns or an eighth BRS
+/// column with inherit, on or off. No configuration file is executed.
+pub fn parse_csv_with_brs(text: &str) -> Result<Vec<TrafficWithBrs>, PlanError> {
+    parse_rows(text, true)
+}
+fn parse_rows(text: &str, allow_brs: bool) -> Result<Vec<TrafficWithBrs>, PlanError> {
     let mut lines = text.lines();
-    if lines.next().map(str::trim) != Some(CSV_HEADER) {
-        return Err(PlanError::Csv {
-            line: 1,
-            reason: "expected CANopen CSV header",
-        });
-    }
+    let extended = match lines.next().map(str::trim) {
+        Some(CSV_HEADER) => false,
+        Some(CSV_HEADER_BRS) if allow_brs => true,
+        _ => {
+            return Err(PlanError::Csv {
+                line: 1,
+                reason: "expected CANopen CSV header",
+            });
+        }
+    };
     let mut result = Vec::new();
     for (i, line) in lines.enumerate() {
         if line.trim().is_empty() {
@@ -286,12 +359,22 @@ pub fn parse_csv(text: &str) -> Result<Vec<Traffic>, PlanError> {
             reason,
         };
         let f: Vec<_> = line.split(',').map(str::trim).collect();
-        if f.len() != 7
+        if f.len() != if extended { 8 } else { 7 }
             || f.iter()
                 .any(|s| s.is_empty() || s.contains('"') || s.contains('\t'))
         {
-            return Err(bad("expected seven nonempty unquoted fields"));
+            return Err(bad("field count or unquoted field does not match header"));
         }
+        let brs = if extended {
+            match f[7] {
+                "inherit" => Brs::Inherit,
+                "on" => Brs::On,
+                "off" => Brs::Off,
+                _ => return Err(bad("BRS must be inherit, on or off")),
+            }
+        } else {
+            Brs::Inherit
+        };
         let profile = match f[1] {
             "401" => Profile::Cia401,
             "402" => Profile::Cia402,
@@ -316,14 +399,17 @@ pub fn parse_csv(text: &str) -> Result<Vec<Traffic>, PlanError> {
             .collect::<Result<Vec<_>, _>>()?;
         let count = f[5].parse().map_err(|_| bad("invalid frame count"))?;
         let interval_us = f[6].parse().map_err(|_| bad("invalid interval_us"))?;
-        result.push(Traffic {
-            name: f[0].into(),
-            profile,
-            service,
-            id_width,
-            mapping_bits,
-            count,
-            interval_us,
+        result.push(TrafficWithBrs {
+            traffic: Traffic {
+                name: f[0].into(),
+                profile,
+                service,
+                id_width,
+                mapping_bits,
+                count,
+                interval_us,
+            },
+            brs,
         });
     }
     Ok(result)

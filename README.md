@@ -69,6 +69,23 @@ bytes and rounds the wire DLC up; padding is reported. CC supports bit-width
 packing and up to 8 bytes. Heartbeat uses width `8`; one shared SYNC row
 uses width `0` or `8` (CC), or `8` (FD).
 
+Optional final CSV column `brs`: `inherit` keeps the existing plan-wide
+rate selection, `on` uses the specified data rate, and `off` assigns the
+entire FD frame to the nominal rate. Equal nominal and data rates produce
+identical timing for all three selections. Classical plans only accept
+`inherit`; explicit `on` or `off` is an error. Legacy seven-column
+files are unchanged. The Rust API retains `Traffic`, `parse_csv` and
+`plan`; use `TrafficWithBrs`, `parse_csv_with_brs` and `plan_with_brs`
+for mixed FD rates.
+
+```sh
+cargo run --locked --offline -- canopen fd examples/canopen-fd-mixed.csv 1000000 5000000 800000 worst
+```
+
+The mixed example has two switched PDOs and one unswitched heartbeat:
+246.6 us total per 1 ms release (24.6600%), versus 212.2 us (21.2200%)
+if all three frames switch. Both are content-agnostic timing bounds.
+
 The two synthetic examples estimate 29.5400% (CC) and 18.6896% (FD). They
 have different caller-selected mappings and rates, not a measured comparison.
 
